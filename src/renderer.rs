@@ -1,11 +1,8 @@
-#[allow(unused_imports)]
 use std::{
     sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
     rc::Rc,
     cell::RefCell,
 };
-
-//use parking_lot::Mutex;
 use three_d::*;
 use wasm_thread as thread;
 use bus::{Bus, BusReader};
@@ -146,51 +143,6 @@ fn launch_sorter_thread(
 
     thread_handle
 }
-
-
-/*
-#[allow(unused_mut)]
-fn launch_sorter_thread2(
-    mut rx_buffer: BusReader<Vec<u8>>,
-    mut rx_vp: BusReader<Mat4>,
-    mut bus_depth: Bus<Vec<u32>>,
-    cpu_cores: usize,
-    mut bus_time: Bus<f64>,
-) -> thread::JoinHandle<()> {
-    // launch another thread for view-dependent splat sorting
-    let thread_handle = thread::spawn({
-        let mut scene = Scene::new();
-
-        move || loop {
-            // receive splat chunk from async JS worker callback
-            #[cfg(feature = "async_splat_stream")]
-            if let Ok(chunk) = rx_buffer.try_recv() {
-                scene.buffer.extend(chunk);
-                scene.splat_count = scene.buffer.len() / 32; // 32bytes per splat
-            }
-
-            // receive view proj matrix from main thread
-            if let Ok(view_proj) = rx_vp.try_recv() {
-                let view_proj_slice = &[
-                    view_proj[0][0], view_proj[0][1], view_proj[0][2], view_proj[0][3],
-                    view_proj[1][0], view_proj[1][1], view_proj[1][2], view_proj[1][3],
-                    view_proj[2][0], view_proj[2][1], view_proj[2][2], view_proj[2][3],
-                    view_proj[3][0], view_proj[3][1], view_proj[3][2], view_proj[3][3]
-                ];
-                let start =  get_time_milliseconds();
-                Scene::sort2(&scene, view_proj_slice, &mut bus_depth, cpu_cores);
-                let sort_time = get_time_milliseconds() - start;
-                //////////////////////////////////
-                // non-blocking (i.e., no atomic.wait)
-                let _ = bus_time.try_broadcast(sort_time);
-                //////////////////////////////////
-            }
-        }
-    });
-
-    thread_handle
-}
-*/
 
 
 fn create_glsl_program(
@@ -418,25 +370,7 @@ impl SplatGLSL {
             {
                 gl.disable(context::DEPTH_TEST);
                 gl.disable(context::CULL_FACE);
-                //gl.cull_face(context::FRONT);
-
-                // FIXME
                 gl.enable(context::BLEND);
-                /*
-                gl.clear_color(0.0, 0.0, 0.0, 1.0);
-                gl.blend_func(context::SRC_ALPHA, context::ONE_MINUS_SRC_ALPHA);
-                //gl.blend_func(context::ONE_MINUS_SRC_ALPHA, context::SRC_ALPHA);
-                */
-                /*
-                //gl.clear_color(0.0, 0.0, 0.0, 0.0);
-                gl.blend_func_separate(
-                    context::ONE_MINUS_DST_ALPHA,
-                    context::ONE,
-                    context::ONE_MINUS_DST_ALPHA,
-                    context::ONE,
-                );
-                gl.blend_equation_separate(context::FUNC_ADD, context::FUNC_ADD);
-                */
 
                 gl.uniform_matrix_4_f32_slice(self.u_projection.as_ref(), false, projection_slice);
                 gl.uniform_matrix_4_f32_slice(self.u_view.as_ref(), false, view_slice);
@@ -801,39 +735,6 @@ pub async fn main() {
                     done_streaming = true;
                     send_view_proj = true;
                 }
-
-                /*
-                // receive splat chunk from async JS worker callback
-                if let Ok(chunk) = rx_buffer.try_recv() {
-                    scene.buffer.extend(chunk);
-                    scene.splat_count = scene.buffer.len() / 32; // 32bytes per splat
-                }
-                // FIXME
-                log!("main(): progress={}", progress);
-                if progress >= 1.0 {
-                    log!("main(): done streaming");
-                    worker_handle.terminate(); // no longer need to receive buffer
-
-                    scene.generate_texture();
-                    unsafe {
-                        gl.bind_texture(context::TEXTURE_2D, splat_texture);
-                        gl.tex_image_2d(
-                            context::TEXTURE_2D,
-                            0,
-                            context::RGBA32UI as i32,
-                            scene.tex_width as i32,
-                            scene.tex_height as i32,
-                            0,
-                            context::RGBA_INTEGER,
-                            context::UNSIGNED_INT,
-                            Some(transmute_slice::<_, u8>(scene.tex_data.as_slice()))
-                        );
-                    }
-
-                    done_streaming = true;
-                    send_view_proj = true;
-                }
-                */
             }
 
             /////////////////////////////////////////////////////////////////////////////////////
@@ -842,30 +743,6 @@ pub async fn main() {
 
             for event in frame_input.events.iter() {
                 send_view_proj = true;
-
-                /*
-                if let Event::MousePress {
-                    button,
-                    position,
-                    modifiers,
-                    ..
-                } = event
-                {
-                    if *button == MouseButton::Right && !modifiers.ctrl {
-                        log!("right mouse button pressed at {:?}", position);
-                    }
-                }
-                */
-
-                /*
-                if let Event::MouseMotion {
-                    delta,
-                    button,
-                    handled,
-                    ..
-                } = event {
-                }
-                */
             }
 
             if !pointer_over_gui {
@@ -949,33 +826,7 @@ pub async fn main() {
                             });
                     } else {
                         egui::Window::new("Gauzilla")
-                            //.vscroll(true)
                             .show(gui_context, |ui| {
-                            /*
-                            // TODO: open a PLY file as bytes and process it
-                            if ui.button("Open PLY file").clicked() {
-                                let task = rfd::AsyncFileDialog::new()
-                                    .add_filter("ply", &["ply"])
-                                    .pick_file();
-                                execute_future(async move {
-                                    let file = task.await;
-                                    if let Some(f) = file {
-                                        let bytes = f.read().await;
-                                        match Scene::parse_file_header(bytes) {
-                                            Ok((file_header_size, splat_count, mut cursor)) => {
-
-                                            },
-                                            Err(s) => set_error_for_egui(
-                                                &error_flag, &error_msg, String::from("ERROR: could not open the selected file.\
-                                                Choose a correctly formatted PLY file for 3D Gaussian Splatting.")
-                                            ),
-                                        }
-                                    }
-                                });
-                                ui.close_menu();
-                            }
-                            */
-
                             egui::Grid::new("my_grid")
                                 .num_columns(2)
                                 .spacing([40.0, 4.0])

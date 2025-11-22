@@ -4,7 +4,6 @@ use std::{
     sync::{Arc, Mutex, atomic::{AtomicBool, Ordering}},
     collections::VecDeque,
 };
-//use parking_lot::{Mutex, RawMutex};
 use half::f16;
 use three_d::*;
 
@@ -182,18 +181,3 @@ impl IncrementalMA {
         }
     }
 }
-
-
-/*
-// TODO
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn it_works() {
-        let result = add(2, 2);
-        assert_eq!(result, 4);
-    }
-}
-*/
